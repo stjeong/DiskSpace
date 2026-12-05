@@ -11,6 +11,8 @@ public sealed class MainForm : Form
     private static readonly string AppTitle =
         $"{AppName} {typeof(MainForm).Assembly.GetName().Version?.ToString(3)}".TrimEnd();
 
+    private readonly CancellationTokenSource updateChecks = new();
+    private Version? availableVersion;
     private readonly TreemapView map = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
     private readonly ToolStripStatusLabel statusLabel = new() { Text = "Ready" };
@@ -127,7 +129,11 @@ public sealed class MainForm : Form
         ApplyDpi(DeviceDpi);
 
         timer.Tick += (_, _) => UpdateProgress();
-        Shown += (_, _) => StartScan(path);
+        Shown += async (_, _) =>
+        {
+            StartScan(path);
+            await CheckForUpdatesPeriodicallyAsync(updateChecks.Token);
+        };
         UpdateNavButtons();
         UpdateScanButtons();
     }
@@ -252,6 +258,47 @@ public sealed class MainForm : Form
             StartScan(dlg.SelectedPath);
     }
 
+    private async Task CheckForUpdatesPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var interval = new PeriodicTimer(TimeSpan.FromDays(1));
+        try
+        {
+            do
+            {
+                try
+                {
+                    ReleaseInfo release = await Updater.GetLatestReleaseAsync(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    availableVersion = release.Version > Updater.CurrentVersion ? release.Version : null;
+                    UpdateTitle();
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or
+                    System.Text.Json.JsonException or InvalidOperationException or
+                    KeyNotFoundException or FormatException)
+                {
+                    // Keep any previous notice when the release check fails.
+                    System.Diagnostics.Debug.WriteLine(ex);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // A request timeout should not stop future checks.
+                }
+            } while (await interval.WaitForNextTickAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The main window was disposed.
+        }
+    }
+
+    private void UpdateTitle()
+    {
+        string title = scanner is null
+            ? AppTitle
+            : $"{AppTitle} - [{scanner.RootPath}] - full scan {progressBar.Value}%";
+        Text = availableVersion is null ? title : $"{title} - 최신 버전 {availableVersion}이 있습니다";
+    }
+
     private void UpdateProgress()
     {
         if (scanner is null) return;
@@ -261,8 +308,8 @@ public sealed class MainForm : Form
         bool running = scanner.IsRunning;
 
         int percent = (int)(scanner.Progress * 100);
-        Text = $"{AppTitle} - [{scanner.RootPath}] - full scan {percent}%";
         progressBar.Value = Math.Clamp(percent, 0, 100);
+        UpdateTitle();
 
         string state = running ? "스캔 중..." : scanner.IsCompleted ? "스캔 완료" : "스캔 취소됨";
         statusLabel.Text =
@@ -399,6 +446,8 @@ public sealed class MainForm : Form
         if (node is null) return;
         try
         {
+            if (IsTinyExplorerInStartMenu() && TryOpenInTinyExplorer(node)) return;
+
             if (node is FileNode { IsAggregate: false })
                 Process.Start("explorer.exe", $"/select,\"{node.FullPath}\"");
             else
@@ -407,6 +456,53 @@ public sealed class MainForm : Form
         catch (Exception ex)
         {
             MessageBox.Show(ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    /// <summary>True when a "TinyExplorer" shortcut exists in the user or common Start Menu.</summary>
+    private static bool IsTinyExplorerInStartMenu()
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var folder in (Environment.SpecialFolder[])
+                 [Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu])
+        {
+            try
+            {
+                string dir = Environment.GetFolderPath(folder);
+                if (dir.Length > 0 && Directory.Exists(dir) &&
+                    Directory.EnumerateFiles(dir, "TinyExplorer.lnk", options).Any())
+                    return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Treat an unreadable Start Menu as "not registered".
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Runs "texp [folder]"; returns false when texp cannot be started.</summary>
+    private static bool TryOpenInTinyExplorer(Node node)
+    {
+        // TinyExplorer opens folders, so a file is shown through its containing folder.
+        string? folder = node is FileNode { IsAggregate: false }
+            ? Path.GetDirectoryName(node.FullPath)
+            : node.FullPath;
+        if (string.IsNullOrEmpty(folder)) return false;
+
+        try
+        {
+            // texp may be a .bat/.cmd on PATH, so let the shell resolve it; hide its console.
+            using var process = Process.Start(new ProcessStartInfo("texp", $"\"{folder}\"")
+            {
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false; // texp is not on PATH: fall back to Explorer.
         }
     }
 
@@ -462,6 +558,11 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            if (!IsDisposed)
+            {
+                updateChecks.Cancel();
+                updateChecks.Dispose();
+            }
             timer.Dispose();
             scanner?.Dispose();
             contextMenu.Dispose();

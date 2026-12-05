@@ -87,7 +87,7 @@
 dotnet build DiskSpace.sln -c Release
 
 # 실행
-dotnet run --project src/DiskSpace
+dotnet run --project src
 ```
 
 Visual Studio에서는 `DiskSpace.sln`을 열고 `F5`로 실행합니다.
@@ -149,7 +149,7 @@ gh secret set MSIX_CERTIFICATE_PASSWORD   # 암호 입력
 
 ```
 DiskSpace.sln
-src/DiskSpace/
+src/
 ├── Program.cs          진입점. 명령줄 인수 또는 드라이브 선택 창으로 경로를 정함
 ├── DriveSelectForm.cs  드라이브 선택 / 경로 입력 창
 ├── MainForm.cs         메인 창: 메뉴, 툴바, 상태 표시줄, 탐색 기록, 진행률 표시

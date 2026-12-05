@@ -32,8 +32,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path $PSScriptRoot -Parent
-$proj = Join-Path $root 'src/DiskSpace/DiskSpace.csproj'
-$icon = Join-Path $root 'src/DiskSpace/app.ico'
+$proj = Join-Path $root 'src/DiskSpace.csproj'
+$icon = Join-Path $root 'src/app.ico'
 
 if (-not $Version) {
     $Version = ([xml](Get-Content $proj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
