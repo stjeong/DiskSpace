@@ -1,43 +1,43 @@
-using System.Diagnostics;
+using System.Text;
 
 namespace DiskSpace;
 
-/// <summary>Tells DeskInfo (when it is in the Start Menu) that this process started and exited.</summary>
+/// <summary>
+/// Lists this process under DeskInfo's "Programs" by sending WM_COPYDATA to the DeskInfo window
+/// (dwData = command, lpData = UTF-8 JSON). The window is learned from DeskInfo's theme message.
+/// </summary>
 internal static class DeskInfo
 {
-    private static bool registered;
+    // Same values as DeskInfo's MainForm.CMD_ADD_PROGRAM / CMD_DEL_PROGRAM.
+    private const int CMD_ADD_PROGRAM = 1;
+    private const int CMD_DEL_PROGRAM = 2;
 
-    /// <summary>Runs "DeskInfo.exe --add-program DiskSpace [pid]" when DeskInfo is in the Start Menu.</summary>
-    public static void AddProgram()
+    private const string ProgramName = "DiskSpace";
+
+    private static IntPtr registeredWith;
+
+    /// <summary>The DeskInfo window: lParam of its last theme message; zero until one arrives.</summary>
+    public static IntPtr Window { get; private set; }
+
+    /// <summary>Keeps the DeskInfo window from a theme message and registers this process with it (once per window).</summary>
+    public static void SetWindow(IntPtr window)
     {
-        if (!StartMenu.Contains("DeskInfo")) return;
-        registered = Run("--add-program", "DiskSpace", Environment.ProcessId.ToString());
+        if (window == IntPtr.Zero) return;
+        Window = window;
+        if (registeredWith == window) return;
+        if (Send(CMD_ADD_PROGRAM, $$"""{ "name": "{{ProgramName}}", "pid": {{Environment.ProcessId}} }"""))
+            registeredWith = window;
     }
 
-    /// <summary>Runs "DeskInfo.exe --del-program [pid]" when <see cref="AddProgram"/> registered this process.</summary>
+    /// <summary>Removes this process from DeskInfo when <see cref="SetWindow"/> registered it.</summary>
     public static void DeleteProgram()
     {
-        if (!registered) return;
-        registered = false;
-        Run("--del-program", Environment.ProcessId.ToString());
+        if (registeredWith == IntPtr.Zero) return;
+        registeredWith = IntPtr.Zero;
+        Send(CMD_DEL_PROGRAM, $$"""{ "pid": {{Environment.ProcessId}} }""");
     }
 
-    /// <summary>Starts DeskInfo.exe without waiting for it; false when it cannot be started.</summary>
-    private static bool Run(params string[] args)
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo("DeskInfo.exe", args)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            return true;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Debug.WriteLine(ex); // DeskInfo.exe is not on PATH: nothing to tell.
-            return false;
-        }
-    }
+    /// <summary>True when DeskInfo did the command.</summary>
+    private static bool Send(int command, string json) =>
+        NativeMethods.SendCopyData(Window, command, Encoding.UTF8.GetBytes(json));
 }

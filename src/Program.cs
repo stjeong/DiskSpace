@@ -8,14 +8,13 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         Updater.CleanupAfterUpdate(); // removes the previous exe left by a self-update
 
-        DeskInfo.AddProgram();
         try
         {
             Run(args);
         }
         finally
         {
-            DeskInfo.DeleteProgram();
+            DeskInfo.DeleteProgram(); // registered when DeskInfo answered the main window's theme request
         }
     }
 

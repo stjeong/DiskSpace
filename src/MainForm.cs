@@ -572,6 +572,7 @@ public sealed class MainForm : Form
     {
         if (Theme.SetCurrentThemeMessage != 0 && (uint)m.Msg == Theme.SetCurrentThemeMessage)
         {
+            DeskInfo.SetWindow(m.LParam); // lParam: the DeskInfo window; also lists this process under its "Programs"
             bool wasDark = Theme.IsDark;
             Theme.DeskInfoDark = m.WParam != IntPtr.Zero;
             if (Theme.IsDark != wasDark) ApplyTheme(); // only "기본" follows DeskInfo

@@ -52,6 +52,45 @@ internal static class NativeMethods
         if (msg != 0) PostMessage(HWND_BROADCAST, msg, wParam, IntPtr.Zero);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COPYDATASTRUCT
+    {
+        public IntPtr dwData;
+        public int cbData;
+        public IntPtr lpData;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, ref COPYDATASTRUCT lParam,
+        uint flags, uint timeoutMs, out IntPtr result);
+
+    /// <summary>
+    /// Sends WM_COPYDATA (dwData = <paramref name="command"/>) and returns true when the receiver answered non-zero.
+    /// Gives up after two seconds so a hung receiver cannot block this app.
+    /// </summary>
+    public static bool SendCopyData(IntPtr hwnd, int command, byte[] data)
+    {
+        const uint WM_COPYDATA = 0x004A;
+        const uint SMTO_ABORTIFHUNG = 0x0002;
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+
+        IntPtr buffer = Marshal.AllocHGlobal(data.Length);
+        try
+        {
+            Marshal.Copy(data, 0, buffer, data.Length);
+            var copy = new COPYDATASTRUCT { dwData = command, cbData = data.Length, lpData = buffer };
+            return SendMessageTimeout(hwnd, WM_COPYDATA, IntPtr.Zero, ref copy, SMTO_ABORTIFHUNG, 2000, out IntPtr result) != IntPtr.Zero
+                   && result != IntPtr.Zero;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
