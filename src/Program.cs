@@ -8,13 +8,28 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         Updater.CleanupAfterUpdate(); // removes the previous exe left by a self-update
 
+        DeskInfo.AddProgram();
+        try
+        {
+            Run(args);
+        }
+        finally
+        {
+            DeskInfo.DeleteProgram();
+        }
+    }
+
+    private static void Run(string[] args)
+    {
         string? path = args.Length > 0 ? args[0] : null;
         if (string.IsNullOrWhiteSpace(path))
         {
             using var dlg = new DriveSelectForm();
-            if (dlg.ShowDialog() != DialogResult.OK || dlg.SelectedPath is null)
+            if (dlg.ShowDialog() != DialogResult.OK)
                 return;
-            path = dlg.SelectedPath;
+            if (!dlg.Skipped && dlg.SelectedPath is null)
+                return;
+            path = dlg.Skipped ? null : dlg.SelectedPath; // skipped: open the main window with no scan
         }
 
         Application.Run(new MainForm(path));

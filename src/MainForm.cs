@@ -43,7 +43,8 @@ public sealed class MainForm : Form
     private Scanner? scanner;
     private Node? contextNode;
 
-    public MainForm(string path)
+    /// <param name="path">Folder to scan at start-up, or null to open with no scan.</param>
+    public MainForm(string? path)
     {
         // PerMonitorV2: sizes are applied by hand from 96-DPI values (see ApplyDpi); WinForms rescales fonts.
         AutoScaleMode = AutoScaleMode.None;
@@ -66,8 +67,6 @@ public sealed class MainForm : Form
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
         fileMenu.DropDownItems.Add(emptyBinMenuItem);
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
-        fileMenu.DropDownItems.Add(new ToolStripMenuItem("최신 버전 업데이트(&U)...", null, (_, _) => CheckForUpdates()));
-        fileMenu.DropDownItems.Add(new ToolStripSeparator());
         fileMenu.DropDownItems.Add(new ToolStripMenuItem("끝내기(&X)", null, (_, _) => Close()));
         var viewMenu = new ToolStripMenuItem("보기(&V)");
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("뒤로", null, (_, _) => GoBack(), Keys.Alt | Keys.Left));
@@ -76,6 +75,11 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("루트", null, (_, _) => GoHome(), Keys.Alt | Keys.Home));
         menu.Items.Add(fileMenu);
         menu.Items.Add(viewMenu);
+        var helpMenu = new ToolStripMenuItem("도움말(&H)");
+        helpMenu.DropDownItems.Add(new ToolStripMenuItem("최신 버전 업데이트(&U)...", null, (_, _) => CheckForUpdates()));
+        helpMenu.DropDownItems.Add(new ToolStripSeparator());
+        helpMenu.DropDownItems.Add(new ToolStripMenuItem("정보(&A)...", null, (_, _) => ShowAbout()));
+        menu.Items.Add(helpMenu);
         MainMenuStrip = menu;
 
         // Toolbar
@@ -131,7 +135,7 @@ public sealed class MainForm : Form
         timer.Tick += (_, _) => UpdateProgress();
         Shown += async (_, _) =>
         {
-            StartScan(path);
+            if (path is not null) StartScan(path);
             await CheckForUpdatesPeriodicallyAsync(updateChecks.Token);
         };
         UpdateNavButtons();
@@ -249,6 +253,39 @@ public sealed class MainForm : Form
         string[] restartArgs = scanner is null ? [] : [scanner.RootPath];
         if (UpdateDialog.Run(this, restartArgs))
             Close();
+    }
+
+    /// <summary>About box. A task dialog is drawn by Windows, so it follows the monitor DPI by itself.</summary>
+    private void ShowAbout()
+    {
+        string homepage = $"https://github.com/{Updater.Repository}";
+        string text = "폴더와 파일이 차지하는 디스크 공간을 트리맵으로 보여 주는 프로그램입니다.\n\n" +
+                      $"<a href=\"{homepage}\">{homepage}</a>";
+        if (availableVersion is not null)
+            text += $"\n\n최신 버전 {availableVersion}이 있습니다. \"도움말 > 최신 버전 업데이트\"로 설치할 수 있습니다.";
+
+        var page = new TaskDialogPage
+        {
+            Caption = $"{AppName} 정보",
+            Heading = AppTitle,
+            Text = text,
+            Icon = AppIcon.Value is { } icon ? new TaskDialogIcon(icon) : TaskDialogIcon.Information,
+            EnableLinks = true,
+            AllowCancel = true,
+            Buttons = { TaskDialogButton.OK },
+        };
+        page.LinkClicked += (_, e) =>
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(e.LinkHref) { UseShellExecute = true });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        };
+        TaskDialog.ShowDialog(this, page);
     }
 
     private void NewScan()
@@ -446,7 +483,7 @@ public sealed class MainForm : Form
         if (node is null) return;
         try
         {
-            if (IsTinyExplorerInStartMenu() && TryOpenInTinyExplorer(node)) return;
+            if (StartMenu.Contains("TinyExplorer") && TryOpenInTinyExplorer(node)) return;
 
             if (node is FileNode { IsAggregate: false })
                 Process.Start("explorer.exe", $"/select,\"{node.FullPath}\"");
@@ -457,28 +494,6 @@ public sealed class MainForm : Form
         {
             MessageBox.Show(ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
-    }
-
-    /// <summary>True when a "TinyExplorer" shortcut exists in the user or common Start Menu.</summary>
-    private static bool IsTinyExplorerInStartMenu()
-    {
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        foreach (var folder in (Environment.SpecialFolder[])
-                 [Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu])
-        {
-            try
-            {
-                string dir = Environment.GetFolderPath(folder);
-                if (dir.Length > 0 && Directory.Exists(dir) &&
-                    Directory.EnumerateFiles(dir, "TinyExplorer.lnk", options).Any())
-                    return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Treat an unreadable Start Menu as "not registered".
-            }
-        }
-        return false;
     }
 
     /// <summary>Runs "texp [folder]"; returns false when texp cannot be started.</summary>

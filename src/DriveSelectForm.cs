@@ -8,13 +8,14 @@ public sealed class DriveSelectForm : Form
     private readonly TextBox pathBox = new();
     private readonly Button startButton = new();
     private readonly Button browseButton = new();
+    private readonly Button skipButton = new();
     private readonly Label pathLabel = new() { Text = "Path:", AutoSize = true, Anchor = AnchorStyles.Left };
     private readonly TableLayoutPanel bottom = new()
     {
         Dock = DockStyle.Bottom,
         AutoSize = true,
         AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        ColumnCount = 4,
+        ColumnCount = 5,
         RowCount = 1,
     };
     private int layoutDpi;
@@ -54,6 +55,7 @@ public sealed class DriveSelectForm : Form
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         pathBox.Dock = DockStyle.Fill;
         pathBox.KeyDown += (_, e) =>
@@ -68,11 +70,16 @@ public sealed class DriveSelectForm : Form
         startButton.AutoSize = true;
         startButton.AutoSizeMode = AutoSizeMode.GrowAndShrink; // GrowOnly would never shrink back after a DPI decrease
         startButton.Click += (_, _) => Accept();
+        skipButton.Text = "Skip";
+        skipButton.AutoSize = true;
+        skipButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        skipButton.Click += (_, _) => Skip();
 
         bottom.Controls.Add(pathLabel, 0, 0);
         bottom.Controls.Add(pathBox, 1, 0);
         bottom.Controls.Add(browseButton, 2, 0);
         bottom.Controls.Add(startButton, 3, 0);
+        bottom.Controls.Add(skipButton, 4, 0);
 
         Controls.Add(driveList);
         Controls.Add(bottom);
@@ -91,9 +98,10 @@ public sealed class DriveSelectForm : Form
         MinimumSize = Dpi.Scale(new Size(360, 260), dpi);
         bottom.Padding = Dpi.Scale(new Padding(6, 6, 6, 4), dpi);
         pathLabel.Margin = Dpi.Scale(new Padding(0, 6, 4, 0), dpi);
-        pathBox.Margin = browseButton.Margin = startButton.Margin = Dpi.Scale(new Padding(3), dpi);
+        pathBox.Margin = browseButton.Margin = startButton.Margin = skipButton.Margin = Dpi.Scale(new Padding(3), dpi);
         browseButton.MinimumSize = new Size(Dpi.Scale(32, dpi), 0);
         startButton.MinimumSize = new Size(Dpi.Scale(90, dpi), 0);
+        skipButton.MinimumSize = new Size(Dpi.Scale(70, dpi), 0);
 
         int icon = Dpi.Scale(32, dpi);
         if (images.ImageSize.Width != icon)
@@ -139,6 +147,9 @@ public sealed class DriveSelectForm : Form
 
     /// <summary>The path the user chose, e.g. "C:\".</summary>
     public string? SelectedPath { get; private set; }
+
+    /// <summary>True when the user chose to open the main window without scanning anything.</summary>
+    public bool Skipped { get; private set; }
 
     private void LoadDrives()
     {
@@ -187,6 +198,13 @@ public sealed class DriveSelectForm : Form
         if (Directory.Exists(pathBox.Text)) dlg.InitialDirectory = pathBox.Text;
         if (dlg.ShowDialog(this) == DialogResult.OK)
             pathBox.Text = dlg.SelectedPath;
+    }
+
+    private void Skip()
+    {
+        Skipped = true;
+        DialogResult = DialogResult.OK;
+        Close();
     }
 
     private void Accept()
