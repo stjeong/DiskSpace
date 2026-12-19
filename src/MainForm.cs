@@ -36,6 +36,8 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem rescanMenuItem = new("다시 스캔(&R)", null, null, Keys.F5);
     private readonly ToolStripMenuItem stopMenuItem = new("스캔 중지(&S)") { ShortcutKeyDisplayString = "Esc" };
     private readonly ToolStripMenuItem emptyBinMenuItem = new("휴지통 비우기(&E)...");
+    private readonly ToolStripMenuItem darkThemeMenuItem = new("다크 테마(&D)") { CheckOnClick = true };
+    private readonly StatusStrip status = new();
     private readonly ContextMenuStrip contextMenu = new();
     private readonly Stack<DirNode> backStack = new();
     private readonly Stack<DirNode> forwardStack = new();
@@ -73,6 +75,14 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("앞으로", null, (_, _) => GoForward(), Keys.Alt | Keys.Right));
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("상위 폴더", null, (_, _) => GoUp(), Keys.Alt | Keys.Up));
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("루트", null, (_, _) => GoHome(), Keys.Alt | Keys.Home));
+        viewMenu.DropDownItems.Add(new ToolStripSeparator());
+        darkThemeMenuItem.Checked = Theme.IsDark;
+        darkThemeMenuItem.Click += (_, _) =>
+        {
+            Theme.IsDark = darkThemeMenuItem.Checked;
+            ApplyTheme();
+        };
+        viewMenu.DropDownItems.Add(darkThemeMenuItem);
         menu.Items.Add(fileMenu);
         menu.Items.Add(viewMenu);
         var helpMenu = new ToolStripMenuItem("도움말(&H)");
@@ -101,7 +111,6 @@ public sealed class MainForm : Form
             new ToolStripSeparator(), rescanButton, new ToolStripSeparator(), emptyBinButton, accessDeniedButton]);
 
         // Status bar
-        var status = new StatusStrip();
         status.Items.AddRange([statusLabel, new ToolStripSeparator(), hoverLabel, progressBar]);
 
         // Context menu
@@ -131,6 +140,8 @@ public sealed class MainForm : Form
         Controls.Add(menu);
 
         ApplyDpi(DeviceDpi);
+        ApplyTheme();
+        HandleCreated += (_, _) => Theme.ApplyTitleBar(this); // the title bar needs the window handle
 
         timer.Tick += (_, _) => UpdateProgress();
         Shown += async (_, _) =>
@@ -253,6 +264,20 @@ public sealed class MainForm : Form
         string[] restartArgs = scanner is null ? [] : [scanner.RootPath];
         if (UpdateDialog.Run(this, restartArgs))
             Close();
+    }
+
+    /// <summary>Applies the light or dark theme to the title bar, the bars, the menus and the treemap.</summary>
+    private void ApplyTheme()
+    {
+        bool dark = Theme.IsDark;
+        Theme.ApplyToolStripRenderer();
+        // Light keeps the status bar's stock system look; dark needs the themed renderer.
+        status.RenderMode = dark ? ToolStripRenderMode.ManagerRenderMode : ToolStripRenderMode.System;
+        BackColor = dark ? Theme.Back : SystemColors.Control;
+        accessDeniedButton.ForeColor = dark ? Color.FromArgb(255, 128, 118) : Color.Firebrick;
+        map.DarkTheme = dark;
+        Theme.ApplyTitleBar(this);
+        Invalidate(true);
     }
 
     /// <summary>About box. A task dialog is drawn by Windows, so it follows the monitor DPI by itself.</summary>

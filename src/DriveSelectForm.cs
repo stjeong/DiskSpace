@@ -87,6 +87,7 @@ public sealed class DriveSelectForm : Form
 
         LoadDrives();
         ApplyDpi(DeviceDpi);
+        if (Theme.IsDark) ApplyDarkTheme();
     }
 
     // ---- DPI ------------------------------------------------------------------------------
@@ -113,9 +114,28 @@ public sealed class DriveSelectForm : Form
         if (IsHandleCreated) UpdateIconSpacing();
     }
 
+    /// <summary>Dark colors for the dialog; it is created anew each time, so there is no way back to light.</summary>
+    private void ApplyDarkTheme()
+    {
+        BackColor = Theme.Surface;
+        ForeColor = Theme.Text;
+        driveList.BackColor = Theme.Back;
+        driveList.ForeColor = Theme.Text;
+        pathBox.BackColor = Theme.Back;
+        pathBox.ForeColor = Theme.Text;
+        foreach (Button button in (Button[])[browseButton, startButton, skipButton])
+        {
+            button.FlatStyle = FlatStyle.Flat; // themed buttons ignore BackColor
+            button.BackColor = Theme.Highlight;
+            button.FlatAppearance.BorderColor = Theme.Border;
+            button.FlatAppearance.MouseOverBackColor = Theme.Pressed;
+        }
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        Theme.ApplyTitleBar(this);
         // The window may have been created on a monitor whose DPI differs from the one used in the constructor.
         if (DeviceDpi != layoutDpi) ApplyDpi(DeviceDpi);
         else UpdateIconSpacing();

@@ -14,28 +14,42 @@ public sealed class TreemapView : Control
     private const float MinLabelWidth = 30f;
     private const float HoverPenWidth = 2f;
 
-    private static readonly Color RootHeaderColor = Color.FromArgb(255, 153, 0);
-    private static readonly Color[] DirColors =
-    [
-        Color.FromArgb(222, 184, 135),
-        Color.FromArgb(206, 164, 116),
-        Color.FromArgb(230, 196, 154),
-        Color.FromArgb(214, 174, 126),
-    ];
-    private static readonly Color PendingDirColor = Color.FromArgb(245, 232, 212);
-    private static readonly Color FileColor = Color.FromArgb(138, 184, 233);
-    private static readonly Color AggregateColor = Color.FromArgb(176, 204, 232);
+    /// <summary>Brushes and pens of one theme.</summary>
+    private sealed class Palette(bool dark) : IDisposable
+    {
+        public readonly Color Back = dark ? Theme.Back : Color.White;
+        public readonly SolidBrush[] Dirs = dark
+            ? [new(Color.FromArgb(74, 60, 44)), new(Color.FromArgb(63, 51, 37)), new(Color.FromArgb(84, 68, 50)), new(Color.FromArgb(69, 56, 41))]
+            : [new(Color.FromArgb(222, 184, 135)), new(Color.FromArgb(206, 164, 116)), new(Color.FromArgb(230, 196, 154)), new(Color.FromArgb(214, 174, 126))];
+        public readonly SolidBrush RootHeader = new(dark ? Color.FromArgb(160, 90, 0) : Color.FromArgb(255, 153, 0));
+        public readonly SolidBrush File = new(dark ? Color.FromArgb(42, 78, 118) : Color.FromArgb(138, 184, 233));
+        public readonly SolidBrush Aggregate = new(dark ? Color.FromArgb(56, 72, 92) : Color.FromArgb(176, 204, 232));
+        public readonly SolidBrush Text = new(dark ? Theme.Text : Color.Black);
+        public readonly SolidBrush Hover = new(Color.FromArgb(dark ? 45 : 70, Color.White));
+        public readonly Pen DirPen = new(dark ? Color.FromArgb(122, 98, 70) : Color.FromArgb(150, 110, 70));
+        public readonly Pen FilePen = new(dark ? Color.FromArgb(88, 128, 172) : Color.FromArgb(70, 110, 160));
+        public readonly Pen HoverPen = new(dark ? Color.White : Color.Black, HoverPenWidth);
+        public readonly HatchBrush PendingHatch = dark
+            ? new(HatchStyle.BackwardDiagonal, Color.FromArgb(66, 60, 52), Color.FromArgb(46, 42, 37))
+            : new(HatchStyle.BackwardDiagonal, Color.FromArgb(225, 205, 175), Color.FromArgb(245, 232, 212));
 
-    private readonly SolidBrush[] dirBrushes = DirColors.Select(c => new SolidBrush(c)).ToArray();
-    private readonly SolidBrush rootBrush = new(RootHeaderColor);
-    private readonly SolidBrush pendingBrush = new(PendingDirColor);
-    private readonly SolidBrush fileBrush = new(FileColor);
-    private readonly SolidBrush aggregateBrush = new(AggregateColor);
-    private readonly SolidBrush hoverBrush = new(Color.FromArgb(70, Color.White));
-    private readonly Pen dirPen = new(Color.FromArgb(150, 110, 70));
-    private readonly Pen filePen = new(Color.FromArgb(70, 110, 160));
-    private readonly Pen hoverPen = new(Color.Black, HoverPenWidth);
-    private readonly HatchBrush pendingHatch = new(HatchStyle.BackwardDiagonal, Color.FromArgb(225, 205, 175), PendingDirColor);
+        public void Dispose()
+        {
+            foreach (SolidBrush b in Dirs) b.Dispose();
+            RootHeader.Dispose();
+            File.Dispose();
+            Aggregate.Dispose();
+            Text.Dispose();
+            Hover.Dispose();
+            DirPen.Dispose();
+            FilePen.Dispose();
+            HoverPen.Dispose();
+            PendingHatch.Dispose();
+        }
+    }
+
+    private Palette palette = new(dark: false);
+    private bool darkTheme;
 
     private readonly StringFormat headerFormat = new(StringFormatFlags.NoWrap)
     {
@@ -62,8 +76,26 @@ public sealed class TreemapView : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-        BackColor = Color.White;
+        BackColor = palette.Back;
         // Font is inherited from the form so WinForms rescales it on DPI changes; labels use a slightly smaller copy.
+    }
+
+    /// <summary>Switches the treemap colors between the light and the dark palette.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool DarkTheme
+    {
+        get => darkTheme;
+        set
+        {
+            if (darkTheme == value) return;
+            darkTheme = value;
+            palette.Dispose();
+            palette = new Palette(value);
+            BackColor = palette.Back;
+            dirty = true;
+            Invalidate();
+        }
     }
 
     /// <summary>Converts a 96-DPI length to pixels at the current DPI (the form's: children always share it).</summary>
@@ -160,9 +192,9 @@ public sealed class TreemapView : Control
         if (!hoverRect.IsEmpty)
         {
             float pw = S(HoverPenWidth);
-            hoverPen.Width = pw;
-            g.FillRectangle(hoverBrush, hoverRect);
-            g.DrawRectangle(hoverPen, hoverRect.X + pw / 2, hoverRect.Y + pw / 2, hoverRect.Width - pw, hoverRect.Height - pw);
+            palette.HoverPen.Width = pw;
+            g.FillRectangle(palette.Hover, hoverRect);
+            g.DrawRectangle(palette.HoverPen, hoverRect.X + pw / 2, hoverRect.Y + pw / 2, hoverRect.Width - pw, hoverRect.Height - pw);
         }
     }
 
@@ -173,9 +205,9 @@ public sealed class TreemapView : Control
         hits.Add((rect, dir));
 
         bool scanned = dir.IsScanned;
-        Brush fill = !scanned ? pendingHatch : dirBrushes[depth % dirBrushes.Length];
+        Brush fill = !scanned ? palette.PendingHatch : palette.Dirs[depth % palette.Dirs.Length];
         g.FillRectangle(fill, rect);
-        g.DrawRectangle(dirPen, rect.X, rect.Y, rect.Width, rect.Height);
+        g.DrawRectangle(palette.DirPen, rect.X, rect.Y, rect.Width, rect.Height);
 
         float hh = HeaderHeight;
         bool hasHeader = rect.Height >= hh * 2 && rect.Width >= S(MinHeaderWidth);
@@ -183,10 +215,10 @@ public sealed class TreemapView : Control
         {
             var header = new RectangleF(rect.X + 1, rect.Y + 1, rect.Width - 1, hh - 1);
             if (depth == 0)
-                g.FillRectangle(rootBrush, header);
+                g.FillRectangle(palette.RootHeader, header);
             string name = depth == 0 ? dir.FullPath : dir.Name;
             string label = $"{name} - {SizeFormat.Format(dir.Size)}";
-            g.DrawString(label, DrawFont, Brushes.Black, new RectangleF(header.X + 1, header.Y, header.Width - 2, header.Height), headerFormat);
+            g.DrawString(label, DrawFont, palette.Text, new RectangleF(header.X + 1, header.Y, header.Width - 2, header.Height), headerFormat);
         }
 
         float pad = S(Pad), minSize = S(MinDrawSize);
@@ -226,8 +258,8 @@ public sealed class TreemapView : Control
     private void DrawFile(Graphics g, FileNode file, RectangleF rect)
     {
         hits.Add((rect, file));
-        g.FillRectangle(file.IsAggregate ? aggregateBrush : fileBrush, rect);
-        g.DrawRectangle(filePen, rect.X, rect.Y, rect.Width, rect.Height);
+        g.FillRectangle(file.IsAggregate ? palette.Aggregate : palette.File, rect);
+        g.DrawRectangle(palette.FilePen, rect.X, rect.Y, rect.Width, rect.Height);
 
         Font font = DrawFont;
         if (rect.Width >= S(MinLabelWidth) && rect.Height >= font.Height + S(2))
@@ -235,7 +267,7 @@ public sealed class TreemapView : Control
             string text = rect.Height >= font.Height * 2 + S(2)
                 ? $"{file.Name}\n{SizeFormat.Format(file.Size)}"
                 : file.Name;
-            g.DrawString(text, font, Brushes.Black, RectangleF.Inflate(rect, -S(2), -S(1)), centerFormat);
+            g.DrawString(text, font, palette.Text, RectangleF.Inflate(rect, -S(2), -S(1)), centerFormat);
         }
     }
 
@@ -358,16 +390,7 @@ public sealed class TreemapView : Control
     {
         if (disposing)
         {
-            foreach (var b in dirBrushes) b.Dispose();
-            rootBrush.Dispose();
-            pendingBrush.Dispose();
-            fileBrush.Dispose();
-            aggregateBrush.Dispose();
-            hoverBrush.Dispose();
-            dirPen.Dispose();
-            filePen.Dispose();
-            hoverPen.Dispose();
-            pendingHatch.Dispose();
+            palette.Dispose();
             cache?.Dispose();
             drawFont?.Dispose();
             headerFormat.Dispose();
