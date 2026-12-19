@@ -36,7 +36,13 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem rescanMenuItem = new("다시 스캔(&R)", null, null, Keys.F5);
     private readonly ToolStripMenuItem stopMenuItem = new("스캔 중지(&S)") { ShortcutKeyDisplayString = "Esc" };
     private readonly ToolStripMenuItem emptyBinMenuItem = new("휴지통 비우기(&E)...");
-    private readonly ToolStripMenuItem darkThemeMenuItem = new("다크 테마(&D)") { CheckOnClick = true };
+    private readonly (ThemeMode Mode, ToolStripMenuItem Item)[] themeMenuItems =
+    [
+        (ThemeMode.Light, new ToolStripMenuItem("Light(&L)")),
+        (ThemeMode.Dark, new ToolStripMenuItem("Dark(&D)")),
+        (ThemeMode.Default, new ToolStripMenuItem("기본(&B)")),
+    ];
+    private bool themeRequested;
     private readonly StatusStrip status = new();
     private readonly ContextMenuStrip contextMenu = new();
     private readonly Stack<DirNode> backStack = new();
@@ -76,13 +82,17 @@ public sealed class MainForm : Form
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("상위 폴더", null, (_, _) => GoUp(), Keys.Alt | Keys.Up));
         viewMenu.DropDownItems.Add(new ToolStripMenuItem("루트", null, (_, _) => GoHome(), Keys.Alt | Keys.Home));
         viewMenu.DropDownItems.Add(new ToolStripSeparator());
-        darkThemeMenuItem.Checked = Theme.IsDark;
-        darkThemeMenuItem.Click += (_, _) =>
+        var themeMenu = new ToolStripMenuItem("테마(&T)");
+        foreach (var (mode, item) in themeMenuItems)
         {
-            Theme.IsDark = darkThemeMenuItem.Checked;
-            ApplyTheme();
-        };
-        viewMenu.DropDownItems.Add(darkThemeMenuItem);
+            item.Click += (_, _) =>
+            {
+                Theme.Mode = mode;
+                ApplyTheme();
+            };
+            themeMenu.DropDownItems.Add(item);
+        }
+        viewMenu.DropDownItems.Add(themeMenu);
         menu.Items.Add(fileMenu);
         menu.Items.Add(viewMenu);
         var helpMenu = new ToolStripMenuItem("도움말(&H)");
@@ -141,7 +151,6 @@ public sealed class MainForm : Form
 
         ApplyDpi(DeviceDpi);
         ApplyTheme();
-        HandleCreated += (_, _) => Theme.ApplyTitleBar(this); // the title bar needs the window handle
 
         timer.Tick += (_, _) => UpdateProgress();
         Shown += async (_, _) =>
@@ -270,6 +279,7 @@ public sealed class MainForm : Form
     private void ApplyTheme()
     {
         bool dark = Theme.IsDark;
+        foreach (var (mode, item) in themeMenuItems) item.Checked = mode == Theme.Mode;
         Theme.ApplyToolStripRenderer();
         // Light keeps the status bar's stock system look; dark needs the themed renderer.
         status.RenderMode = dark ? ToolStripRenderMode.ManagerRenderMode : ToolStripRenderMode.System;
@@ -557,9 +567,31 @@ public sealed class MainForm : Form
         progressBar.Width = Dpi.Scale(140, dpi);
     }
 
+    /// <summary>DeskInfo reports its theme (answering our request, or when its setting changes).</summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (Theme.SetCurrentThemeMessage != 0 && (uint)m.Msg == Theme.SetCurrentThemeMessage)
+        {
+            bool wasDark = Theme.IsDark;
+            Theme.DeskInfoDark = m.WParam != IntPtr.Zero;
+            if (Theme.IsDark != wasDark) ApplyTheme(); // only "기본" follows DeskInfo
+            m.Result = 1;
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        Theme.ApplyTitleBar(this); // the title bar needs the window handle
+        NativeMethods.AllowMessage(Handle, Theme.SetCurrentThemeMessage); // DeskInfo may run unelevated while we are elevated
+        if (!themeRequested)
+        {
+            // Ask DeskInfo (if it is running) for its theme; it answers with SetCurrentThemeMessage.
+            themeRequested = true;
+            NativeMethods.PostBroadcast(Theme.GetCurrentThemeMessage, Handle);
+        }
         // The window may have been created on a monitor whose DPI differs from the one used in the constructor.
         if (DeviceDpi != layoutDpi) ApplyDpi(DeviceDpi);
     }

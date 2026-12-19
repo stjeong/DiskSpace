@@ -160,7 +160,7 @@ src/
 ├── NativeMethods.cs    Win32 호출: 셸 아이콘, 할당 크기, 휴지통 조회/비우기, MSIX 패키지 여부 등
 ├── StartMenu.cs        시작 메뉴에 프로그램(바로가기)이 등록돼 있는지 확인
 ├── DeskInfo.cs         DeskInfo가 등록돼 있으면 시작/종료 시 프로세스 ID를 알림
-├── Theme.cs            밝은/다크 테마: 저장된 선택, 다크 색상, 메뉴·툴바 렌더러
+├── Theme.cs            테마(Light/Dark/기본): 저장된 선택, DeskInfo 테마 연동, 다크 색상, 메뉴·툴바 렌더러
 ├── Dpi.cs              96 DPI 기준 크기를 현재 DPI로 변환
 ├── SizeFormat.cs       바이트 수를 KB/MB/GB 문자열로 변환
 ├── AppIcon.cs          내장된 앱 아이콘 로드

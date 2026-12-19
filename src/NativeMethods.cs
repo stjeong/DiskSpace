@@ -26,6 +26,32 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string name);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint msg, uint action, IntPtr changeInfo);
+
+    /// <summary>Lets a window receive a message from lower-integrity processes (when this app runs elevated).</summary>
+    public static void AllowMessage(IntPtr hwnd, uint msg)
+    {
+        const uint MSGFLT_ALLOW = 1;
+        if (msg != 0) ChangeWindowMessageFilterEx(hwnd, msg, MSGFLT_ALLOW, IntPtr.Zero);
+    }
+
+    /// <summary>Id of a system-wide named message (the same in every process); 0 when it cannot be registered.</summary>
+    public static uint RegisterMessage(string name) => RegisterWindowMessage(name);
+
+    /// <summary>Posts a message to every top-level window; never waits for the receivers.</summary>
+    public static void PostBroadcast(uint msg, IntPtr wParam)
+    {
+        IntPtr HWND_BROADCAST = 0xFFFF;
+        if (msg != 0) PostMessage(HWND_BROADCAST, msg, wParam, IntPtr.Zero);
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 

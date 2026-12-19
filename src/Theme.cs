@@ -3,11 +3,22 @@ using Microsoft.Win32;
 
 namespace DiskSpace;
 
-/// <summary>Light/dark theme: the saved choice, the dark colors and the dark menu/toolbar renderer.</summary>
+/// <summary>"기본" follows the theme DeskInfo reports; the others are fixed.</summary>
+internal enum ThemeMode { Default, Light, Dark }
+
+/// <summary>Light/dark theme: the saved choice, DeskInfo's theme, the dark colors and the dark menu/toolbar renderer.</summary>
 internal static class Theme
 {
     private const string KeyPath = @"Software\DiskSpace";
-    private const string ValueName = "DarkTheme";
+    private const string ModeValue = "ThemeMode";
+    private const string DeskInfoValue = "DeskInfoDark";
+    private const string LegacyDarkValue = "DarkTheme"; // 1.0.8: 1 = dark
+
+    /// <summary>Registered message DeskInfo posts with its theme: wParam 1 = dark, 0 = light. 0 when unavailable.</summary>
+    public static readonly uint SetCurrentThemeMessage = NativeMethods.RegisterMessage("sysnet.DeskInfo.SetCurrentTheme");
+
+    /// <summary>Registered message that asks DeskInfo for its theme: wParam = the window to answer to.</summary>
+    public static readonly uint GetCurrentThemeMessage = NativeMethods.RegisterMessage("sysnet.DeskInfo.GetCurrentTheme");
 
     public static readonly Color Back = Color.FromArgb(30, 30, 30);
     public static readonly Color Surface = Color.FromArgb(45, 45, 48);
@@ -17,19 +28,47 @@ internal static class Theme
     public static readonly Color Highlight = Color.FromArgb(66, 66, 72);
     public static readonly Color Pressed = Color.FromArgb(86, 86, 94);
 
-    private static bool? dark;
+    private static ThemeMode? mode;
+    private static bool? deskInfoDark;
 
     /// <summary>The user's choice, kept in HKCU so it survives restarts and updates.</summary>
-    public static bool IsDark
+    public static ThemeMode Mode
     {
-        get => dark ??= Load();
+        get => mode ??= LoadMode();
         set
         {
-            if (IsDark == value) return;
-            dark = value;
-            Save(value);
+            if (Mode == value) return;
+            mode = value;
+            Save(key =>
+            {
+                key.SetValue(ModeValue, (int)value, RegistryValueKind.DWord);
+                key.DeleteValue(LegacyDarkValue, throwOnMissingValue: false);
+            });
         }
     }
+
+    /// <summary>
+    /// The theme DeskInfo last reported. Saved too, so that "기본" starts with the last known theme
+    /// (the start-up dialog is shown before DeskInfo can answer).
+    /// </summary>
+    public static bool DeskInfoDark
+    {
+        get => deskInfoDark ??= Load(key => key.GetValue(DeskInfoValue) is int value && value != 0);
+        set
+        {
+            if (DeskInfoDark == value) return;
+            deskInfoDark = value;
+            Save(key => key.SetValue(DeskInfoValue, value ? 1 : 0, RegistryValueKind.DWord));
+        }
+    }
+
+    /// <summary>The theme in effect: the user's choice, or DeskInfo's theme for <see cref="ThemeMode.Default"/>.</summary>
+    public static bool IsDark => Mode switch
+    {
+        ThemeMode.Dark => true,
+        ThemeMode.Light => false,
+        _ => DeskInfoDark,
+    };
 
     /// <summary>Makes every menu, toolbar and status bar that uses the manager renderer follow the theme.</summary>
     public static void ApplyToolStripRenderer()
@@ -43,25 +82,31 @@ internal static class Theme
         if (form.IsHandleCreated) NativeMethods.SetDarkTitleBar(form.Handle, IsDark);
     }
 
-    private static bool Load()
+    private static ThemeMode LoadMode() => Load(key =>
+    {
+        if (key.GetValue(ModeValue) is int value && Enum.IsDefined((ThemeMode)value)) return (ThemeMode)value;
+        return key.GetValue(LegacyDarkValue) is int legacy && legacy != 0 ? ThemeMode.Dark : ThemeMode.Default;
+    });
+
+    private static T? Load<T>(Func<RegistryKey, T> read)
     {
         try
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(KeyPath);
-            return key?.GetValue(ValueName) is int value && value != 0;
+            return key is null ? default : read(key);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return false;
+            return default;
         }
     }
 
-    private static void Save(bool value)
+    private static void Save(Action<RegistryKey> write)
     {
         try
         {
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(KeyPath);
-            key.SetValue(ValueName, value ? 1 : 0, RegistryValueKind.DWord);
+            write(key);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
