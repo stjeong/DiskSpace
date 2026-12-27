@@ -518,7 +518,7 @@ public sealed class MainForm : Form
         if (node is null) return;
         try
         {
-            if (StartMenu.Contains("TinyExplorer") && TryOpenInTinyExplorer(node)) return;
+            if (TryOpenInTinyExplorer(node)) return;
 
             if (node is FileNode { IsAggregate: false })
                 Process.Start("explorer.exe", $"/select,\"{node.FullPath}\"");
@@ -531,7 +531,10 @@ public sealed class MainForm : Form
         }
     }
 
-    /// <summary>Runs "texp [folder]"; returns false when texp cannot be started.</summary>
+    /// <summary>
+    /// Opens the folder in TinyExplorer when it is registered in the Start Menu, by running the shortcut's
+    /// target directly: TinyExplorer.exe --add "[folder]". False when it is not registered or cannot be started.
+    /// </summary>
     private static bool TryOpenInTinyExplorer(Node node)
     {
         // TinyExplorer opens folders, so a file is shown through its containing folder.
@@ -540,19 +543,20 @@ public sealed class MainForm : Form
             : node.FullPath;
         if (string.IsNullOrEmpty(folder)) return false;
 
+        string? exe = StartMenu.FindProgram("TinyExplorer");
+        if (exe is null) return false;
+
         try
         {
-            // texp may be a .bat/.cmd on PATH, so let the shell resolve it; hide its console.
-            using var process = Process.Start(new ProcessStartInfo("texp", $"\"{folder}\"")
-            {
-                UseShellExecute = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
-            });
+            var startInfo = new ProcessStartInfo(exe) { UseShellExecute = false };
+            startInfo.ArgumentList.Add("--add");
+            startInfo.ArgumentList.Add(folder); // ArgumentList quotes it, also "C:\" with its trailing backslash
+            using var process = Process.Start(startInfo);
             return true;
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return false; // texp is not on PATH: fall back to Explorer.
+            return false; // could not be started: fall back to Explorer.
         }
     }
 

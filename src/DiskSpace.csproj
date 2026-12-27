@@ -6,11 +6,12 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>Major</RollForward>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>DiskSpace</RootNamespace>
     <AssemblyName>DiskSpace</AssemblyName>
     <Product>DiskSpace</Product>
-    <Version>1.0.10</Version>
+    <Version>1.0.11</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 

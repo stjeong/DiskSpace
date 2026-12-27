@@ -158,7 +158,7 @@ src/
 ├── Updater.cs          GitHub 최신 릴리스 확인, 다운로드, 설치(zip 교체 / MSIX)
 ├── UpdateDialog.cs     업데이트 진행 창(TaskDialog)
 ├── NativeMethods.cs    Win32 호출: 셸 아이콘, 할당 크기, 휴지통 조회/비우기, MSIX 패키지 여부 등
-├── StartMenu.cs        시작 메뉴에 프로그램(바로가기)이 등록돼 있는지 확인
+├── StartMenu.cs        시작 메뉴 바로가기가 가리키는 프로그램 실행 파일 찾기
 ├── DeskInfo.cs         실행 중인 DeskInfo 창에 WM_COPYDATA로 프로세스 등록/해제를 알림
 ├── Theme.cs            테마(Light/Dark/기본): 저장된 선택, DeskInfo 테마 연동, 다크 색상, 메뉴·툴바 렌더러
 ├── Dpi.cs              96 DPI 기준 크기를 현재 DPI로 변환
